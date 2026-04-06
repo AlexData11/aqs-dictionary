@@ -1,0 +1,54 @@
+// AQS calculation for OpenSearch _update_by_query
+// Handles standard lookup table + special case for 50M+ followers with ER < 0.5%
+
+double er = ctx._source.er != null ? ctx._source.er : 0.0;
+long followed = ctx._source.followed != null ? ((Number)ctx._source.followed).longValue() : 0L;
+
+// Special case: 50M+ followers, ER < 0.5%
+if (followed >= 50000000L && er < 0.5) {
+  if (er < 0.1) {
+    ctx._source.aqs = 0;
+  } else {
+    int step = (int)(er * 10.0);
+    ctx._source.aqs = Math.min(step * 20, 80);
+  }
+} else {
+  // Standard lookup table
+  int erPm = (int)(er * 100.0);
+  int eIdx = 9;
+  if (erPm < 50) { eIdx = 0; }
+  else if (erPm < 100) { eIdx = 1; }
+  else if (erPm < 150) { eIdx = 2; }
+  else if (erPm < 200) { eIdx = 3; }
+  else if (erPm < 300) { eIdx = 4; }
+  else if (erPm < 400) { eIdx = 5; }
+  else if (erPm < 500) { eIdx = 6; }
+  else if (erPm < 700) { eIdx = 7; }
+  else if (erPm < 1000) { eIdx = 8; }
+
+  int fIdx = 9;
+  if (followed < 1000L) { fIdx = 0; }
+  else if (followed < 5000L) { fIdx = 1; }
+  else if (followed < 10000L) { fIdx = 2; }
+  else if (followed < 100000L) { fIdx = 3; }
+  else if (followed < 500000L) { fIdx = 4; }
+  else if (followed < 1000000L) { fIdx = 5; }
+  else if (followed < 5000000L) { fIdx = 6; }
+  else if (followed < 10000000L) { fIdx = 7; }
+  else if (followed < 50000000L) { fIdx = 8; }
+
+  int[] t = new int[]{
+    0,0,0,0,0,0,0,0,0,0,
+    0,0,2,13,14,13,6,57,59,100,
+    0,0,19,36,37,38,33,100,100,100,
+    1,1,36,60,60,63,59,100,100,100,
+    12,12,59,91,91,97,98,100,100,100,
+    28,29,94,100,100,100,100,100,100,100,
+    44,45,100,100,100,100,100,100,100,100,
+    66,67,100,100,100,100,100,100,100,100,
+    100,100,100,100,100,100,100,100,100,100,
+    100,100,100,100,100,100,100,100,100,100
+  };
+
+  ctx._source.aqs = t[eIdx * 10 + fIdx];
+}
